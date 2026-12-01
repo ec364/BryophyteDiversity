@@ -1,0 +1,294 @@
+---
+title: "EDA"
+format: pdf
+editor: visual
+---
+
+```{r}
+#load packages
+library(tidyverse)
+library(vegan)
+
+#import data
+prelim_data <- read_csv("Meiofauna datasheet - identifying info + cladoceran_ostracod combined.csv")
+
+#formatting data correctly
+names(prelim_data)
+
+#oh i need to add all the ostracod/cladoceran columns together
+prelim_data <- prelim_data |>
+  mutate(ClacoderanOrOstracod = `Clacoderan/ostracod part (comment)`+Cladoceran+Ostracod)
+
+#now I select for relevant columns
+full <- prelim_data |>
+  select(Sample, 
+         `Testate Amoeba`,
+         Insecta,
+         Rotifer, 
+         Nematode,
+         ClacoderanOrOstracod,
+         Chelicerate,
+         copepod, 
+         Gastrotrich,
+         Tardigrade,
+         Protist, 
+         Other)
+
+full_totals <- full |>
+  group_by(Sample) |>
+  summarize(
+    total_amoeba          = sum(`Testate Amoeba`, na.rm = TRUE),
+    total_insecta         = sum(Insecta, na.rm = TRUE),
+    total_rotifer         = sum(Rotifer, na.rm = TRUE),
+    total_nematode        = sum(Nematode, na.rm = TRUE),
+    total_clad_ostracod   = sum(ClacoderanOrOstracod, na.rm = TRUE),
+    total_chelicerate     = sum(Chelicerate, na.rm = TRUE),
+    total_copepod         = sum(copepod, na.rm = TRUE),
+    total_gastrotrich     = sum(Gastrotrich, na.rm = TRUE),
+    total_tardigrade      = sum(Tardigrade, na.rm = TRUE),
+    total_protist         = sum(Protist, na.rm = TRUE),
+    total_other           = sum(Other, na.rm = TRUE)
+  )
+
+No_Protist_And_No_Other <- prelim_data |>
+  select(Sample, 
+         `Testate Amoeba`,
+         Insecta,
+         Rotifer, 
+         Nematode,
+         ClacoderanOrOstracod,
+         Chelicerate,
+         copepod, 
+         Gastrotrich,
+         Tardigrade)
+
+No_Protist_And_No_Other_totals <- No_Protist_And_No_Other |>
+  group_by(Sample) |>
+  summarize(
+    total_amoeba        = sum(`Testate Amoeba`, na.rm = TRUE),
+    total_insecta       = sum(Insecta, na.rm = TRUE),
+    total_rotifer       = sum(Rotifer, na.rm = TRUE),
+    total_nematode      = sum(Nematode, na.rm = TRUE),
+    total_clad_ostracod = sum(ClacoderanOrOstracod, na.rm = TRUE),
+    total_chelicerate   = sum(Chelicerate, na.rm = TRUE),
+    total_copepod       = sum(copepod, na.rm = TRUE),
+    total_gastrotrich   = sum(Gastrotrich, na.rm = TRUE),
+    total_tardigrade    = sum(Tardigrade, na.rm = TRUE)
+  )
+#full
+# Shannon index (natural log, the default)
+shannon_full <- diversity(full_totals, index = "shannon")
+
+# Simpson index (1 - D, i.e. the Gini-Simpson index)
+simpson_full <- diversity(full_totals, index = "simpson")
+
+#No Protist or Other (scared of inflating from sampling variability)
+# Shannon index (natural log, the default)
+shannon_partial <- diversity(No_Protist_And_No_Other_totals, index = "shannon")
+
+# Simpson index (1 - D, i.e. the Gini-Simpson index)
+simpson_partial <- diversity(No_Protist_And_No_Other_totals, index = "simpson")
+
+
+#metadata
+meta_sample <- prelim_data |>
+  select(Sample, `Artificial/Real`, Moss, Site) |>
+  distinct() |>
+  mutate(
+    Moss   = trimws(Moss),                  # "Hygrohypnum " has a trailing space in your file
+    Sample = as.character(Sample)           # rownames() are text, so match the type
+  ) |>
+  rename(Artificial_Real = `Artificial/Real`)   # clean name, no backticks needed later
+
+#join the indexes with dataset
+data_full <- data.frame(
+  Sample    = full_totals$Sample,
+  richness   = specnumber(full_totals),
+  shannon    = shannon_full,
+  simpson    = simpson_full,
+  evenness   = shannon_full / log(specnumber(full_totals))
+)
+
+data_full <- data_full |>
+  mutate(Sample = as.character(Sample)) |>
+  left_join(meta_sample, by = "Sample")
+
+
+data_partial <- data.frame(
+  Sample     = No_Protist_And_No_Other_totals$Sample,
+  richness   = specnumber(No_Protist_And_No_Other_totals),
+  shannon    = shannon_partial,
+  simpson    = simpson_partial,
+  evenness   = shannon_partial / log(specnumber(No_Protist_And_No_Other_totals))
+)
+
+data_partial <- data_partial |>
+  mutate(Sample = as.character(Sample)) |>
+  left_join(meta_sample, by = "Sample")
+```
+
+```{r}
+#graphs
+
+###lets see these graphs gulp###
+
+#start with fulls
+data_full |>
+  filter(Artificial_Real == "Real") |>
+ggplot(aes(Moss, shannon)) +
+  geom_boxplot(colour = "grey25") +
+  labs(
+    title = "Shannon Index by Real Bryophyte Species",
+    x = "Species",
+    y = "Shannon"
+  ) +
+  theme_minimal()
+
+data_full |>
+  filter(Artificial_Real == "Artificial") |>
+ggplot(aes(Moss, shannon)) +
+  geom_boxplot(colour = "grey25") +
+  labs(
+    title = "Shannon Index by Artificial Bryophyte Species",
+    x = "Species",
+    y = "Shannon"
+  ) +
+  theme_minimal()
+
+data_full |>
+  filter(Artificial_Real == "In Site") |>
+ggplot(aes(Moss, shannon)) +
+  geom_boxplot(colour = "grey25") +
+  labs(
+    title = "Shannon Index by In Site Bryophyte Species",
+    x = "Species",
+    y = "Shannon"
+  ) +
+  theme_minimal()
+
+
+#now partials 
+data_partial |>
+  filter(Artificial_Real == "Real") |>
+ggplot(aes(Moss, shannon)) +
+  geom_boxplot(colour = "grey25") +
+  labs(
+    title = "Shannon Index by Real Bryophyte Species",
+    x = "Species",
+    y = "Shannon"
+  ) +
+  theme_minimal()
+
+data_partial |>
+  filter(Artificial_Real == "Artificial") |>
+ggplot(aes(Moss, shannon)) +
+  geom_boxplot(colour = "grey25") +
+  labs(
+    title = "Shannon Index by Artificial Bryophyte Species",
+    x = "Species",
+    y = "Shannon"
+  ) +
+  theme_minimal()
+
+data_partial |>
+  filter(Artificial_Real == "In Site") |>
+ggplot(aes(Moss, shannon)) +
+  geom_boxplot(colour = "grey25") +
+  labs(
+    title = "Shannon Index by On Site Bryophyte Species",
+    x = "Species",
+    y = "Shannon"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+#lets look at confounders
+
+#habitat type 
+site_info <- data.frame(
+  Site = (1:8),
+  Habitat = c("riffle", "riffle", "pool", "cascade bottom",
+              "riffle", "riffle", "cascade bottom", "cascade bottom"),
+  Dominant_Substrate = c("pebble", "pebble", "cobble", "boulder",
+                         "boulder", "sand", "boulder", "boulder")
+)
+
+data_full_meta <- data_full |>
+  left_join(site_info, by = "Site")
+
+data_partial_meta <- data_partial |>
+  left_join(site_info, by = "Site")
+```
+
+```{r}
+#graphing confounders 
+
+#does habitat type matter? 
+data_full_meta |>
+  filter(Artificial_Real == "Real") |>
+ggplot(aes(Habitat, shannon)) +
+  geom_boxplot(colour = "grey25") +
+  labs(
+    title = "Shannon Index for Real Bryophytes by Habitat Type",
+    x = "Species",
+    y = "Shannon"
+  ) +
+  theme_minimal()
+
+data_full_meta |>
+  filter(Artificial_Real == "Artificial") |>
+ggplot(aes(Habitat, shannon)) +
+  geom_boxplot(colour = "grey25") +
+  labs(
+    title = "Shannon Index for Artificial Bryophyte by Habitat Type",
+    x = "Species",
+    y = "Shannon"
+  ) +
+  theme_minimal()
+
+data_full_meta |>
+  filter(Artificial_Real == "In Site") |>
+ggplot(aes(Habitat, shannon)) +
+  geom_boxplot(colour = "grey25") +
+  labs(
+    title = "Shannon Index for Site Bryophyte Species by Habitat Type",
+    x = "Species",
+    y = "Shannon"
+  ) +
+  theme_minimal()
+
+#does site type matter? 
+data_full_meta |>
+  filter(Artificial_Real == "Real") |>
+ggplot(aes(as.factor(Site), shannon)) +
+  geom_boxplot(colour = "grey25") +
+  labs(
+    title = "Shannon Index for Real Bryophyte Species by Site",
+    x = "Species",
+    y = "Shannon"
+  ) +
+  theme_minimal()
+
+data_full_meta |>
+  filter(Artificial_Real == "Artificial") |>
+ggplot(aes(as.factor(Site), shannon)) +
+  geom_boxplot(colour = "grey25") +
+  labs(
+    title = "Shannon Index for Artificial Bryophyte Species by Site",
+    x = "Species",
+    y = "Shannon"
+  ) +
+  theme_minimal()
+
+data_full_meta |>
+  filter(Artificial_Real == "In Site") |>
+ggplot(aes(as.factor(Site), shannon)) +
+  geom_boxplot(colour = "grey25") +
+  labs(
+    title = "Shannon Index for Artificial Bryophyte Species by Site",
+    x = "Species",
+    y = "Shannon"
+  ) +
+  theme_minimal()
+```
